@@ -1,0 +1,48 @@
+# Builds the image and uploads it to ghcr.io
+name: Image
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [Dockerfile, toolchain.sh, SOURCES.md, .github/workflows/image.yml]
+
+concurrency:
+  group: image
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build
+        run: |
+          docker build --progress plain -t image \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.description=fxSDK toolchain for CASIO fx-CG 50 add-ins" .
+
+      - name: Test by compiling an add-in
+        run: |
+          mkdir test
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD/test:/src" image \
+            sh -ec 'fxsdk new addin; cd addin; fxsdk build-cg; ls -l *.g3a'
+
+      - name: Upload
+        env:
+          TAG: ${{ hashFiles('Dockerfile', 'toolchain.sh', 'SOURCES.md') }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for tag in "${TAG:0:16}" latest; do
+            docker tag image "$IMAGE:$tag"
+            docker push --quiet "$IMAGE:$tag"
+          done
+          echo "Uploaded \`$IMAGE:${TAG:0:16}\`" >> "$GITHUB_STEP_SUMMARY"

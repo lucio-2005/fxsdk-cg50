@@ -1,6 +1,6 @@
 # Sources and licences
 
-The programs and libraries in `/opt/fxsdk` were compiled by `toolchain.sh`, which contains the exact version of each source and the options used. They weren't modified, except GCC as described below.
+The programs and libraries in `/opt/fxsdk` were compiled by `toolchain.sh`. The exact version of each source is in that file or in `versions.env`, next to it in the image. They weren't modified, except GCC as described below.
 
 | Component | Source | Licence |
 |-|-|-|

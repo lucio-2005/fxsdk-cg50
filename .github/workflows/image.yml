@@ -1,49 +1,91 @@
-# Builds the image, tests it, and uploads it to ghcr.io.
+# Looks for new versions of the tools every week. If there are any, builds an
+# image with them, tests it, and uploads it to ghcr.io.
+#
+# There are two images:
+#   dev      newest commits of the tools' dev branches
+#   release  newest numbered versions of the tools. Each one gets a version
+#            number of our own, and "latest" is the newest.
 name: Image
 
 on:
+  schedule:
+    - cron: '17 4 * * 1' # Mondays at 04:17 UTC
   workflow_dispatch:
-  push:
-    branches: [main]
-    # Only what changes the image, as building it takes about 15 minutes
-    paths: [Dockerfile, toolchain.sh, SOURCES.md, .github/workflows/image.yml]
+    inputs:
+      rebuild:
+        description: Image to build even if there's nothing new
+        type: choice
+        options: [none, dev, release]
+      version:
+        description: 'Version for a new release, such as 2.0.0 (default: the next one)'
 
 permissions:
-  contents: read
-  packages: write # to upload the image
+  contents: write # to save the versions and publish releases
+  packages: write # to upload the images
 
-concurrency: image # one build at a time
+concurrency: image # one run at a time
 
 env:
   IMAGE: ghcr.io/lucio-2005/fxsdk-cg50
+  GH_TOKEN: ${{ github.token }}
 
 jobs:
   image:
+    name: ${{ matrix.image }}
+    strategy:
+      matrix:
+        image: [dev, release]
+      max-parallel: 1
+      fail-fast: false
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: main
+
+      # The versions are saved before building, so that versions that don't work
+      # together aren't tried again every week
+      - name: Look for new versions
+        id: check
+        env:
+          NAME: ${{ matrix.image }}
+          REBUILD: ${{ inputs.rebuild }}
+        run: |
+          ./update.sh "$NAME"
+          if ! git diff --exit-code; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -am "$NAME: use the newest versions of the tools"
+            git push
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          elif [ "$REBUILD" = "$NAME" ]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Nothing new for \`$NAME\`" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Build
+        if: steps.check.outputs.build
         # The labels link the image to this repository on GitHub
         run: |
-          docker build --tag "$IMAGE" \
+          docker build --tag image --build-arg "VERSIONS=${{ matrix.image }}" \
             --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.description=fxSDK toolchain for CASIO fx-CG 50 add-ins" .
 
       - name: Test
-        run: .github/test.sh "$IMAGE"
+        if: steps.check.outputs.build
+        run: .github/test.sh image
 
       - name: Upload
+        if: steps.check.outputs.build
         env:
-          GH_TOKEN: ${{ github.token }}
-          # The version is the start of this hash, so it only changes when these
-          # files do
-          HASH: ${{ hashFiles('Dockerfile', 'toolchain.sh', 'SOURCES.md') }}
+          NAME: ${{ matrix.image }}
+          VERSION: ${{ inputs.version }}
         run: |
-          version="${HASH:0:16}"
-          docker tag "$IMAGE" "$IMAGE:$version"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push "$IMAGE:$version"
-          docker push "$IMAGE:latest"
-          echo "Uploaded \`$IMAGE:$version\`" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$NAME" = dev ]; then
+            .github/upload.sh dev
+          else
+            .github/upload.sh "${VERSION:-$(.github/next-version.sh)}"
+          fi

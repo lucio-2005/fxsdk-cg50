@@ -10,5 +10,6 @@ A container image with the fxSDK toolchain for the CASIO fx-CG 50.
 
 ## Notes
 
-- Changing `Dockerfile`, `toolchain.sh` or `SOURCES.md` gives the image a new tag. The tag is in the run's summary.
+- Numbered images are never replaced or deleted, as other projects depend on them. Except for 0.0.0, they only have numbered versions of the tools.
+- `versions/*.env` are written by `update.sh`, which runs every week. `release.env` can have versions that don't work together: no image is published then.
 - Pin every source to a commit and list its licence in `SOURCES.md`. JustUI stays listed as NONE until its repository has a licence.

@@ -22,7 +22,7 @@ This makes a `.g3a` file, which you can copy to the calculator by USB. For a pro
 
 | Tool | Used for |
 |-|-|
-| [fxSDK](https://git.planet-casio.com/Lephenixnoir/fxsdk) 2.11 | Creating and building projects, converting images and fonts |
+| [fxSDK](https://git.planet-casio.com/Lephenixnoir/fxsdk) | Creating and building projects, converting images and fonts |
 | GCC 14.1 and Binutils 2.42 | Compiling C and C++ for the calculator's SH4 processor |
 | [gint](https://git.planet-casio.com/Lephenixnoir/gint) | Screen, keyboard, timers and files |
 | [JustUI](https://git.planet-casio.com/Lephenixnoir/JustUI) | Menus and other interface elements |
@@ -44,13 +44,31 @@ jobs:
             -v "$PWD:/src" ghcr.io/lucio-2005/fxsdk-cg50 fxsdk build-cg
 ```
 
-`latest` changes when the tools are updated. To always use the same version, add one of the [other tags](../../pkgs/container/fxsdk-cg50) to the image's name.
+## Versions
+
+| Tag | What's in it |
+|-|-|
+| `1.0.0`, `1.1.0`... | Numbered versions of the tools. Never replaced |
+| `latest` | The newest of those versions |
+| `dev` | The newest commits of the tools' `dev` branches. Replaced often |
+
+`0.0.0` is the first version, and the only one made from `dev` commits. Until `1.0.0` exists, it's also `latest`.
+
+For builds that never change, use the image's `sha256` name, which is in the notes of each [release](../../releases):
+
+```
+ghcr.io/lucio-2005/fxsdk-cg50@sha256:...
+```
+
+There's no need to update regularly. Do it when you need a fix or something new from one of the tools.
 
 ## Changing the image
 
-[`toolchain.sh`](toolchain.sh) builds the tools from source, and the [`Dockerfile`](Dockerfile) puts them in the image. To update a tool, change its commit at the top of `toolchain.sh`. After a push to `main`, [GitHub Actions](.github/workflows/image.yml) builds, tests and uploads the new image.
+Every week, [GitHub Actions](.github/workflows/image.yml) looks for new versions of the fxSDK, gint, JustUI and FxLibc. If there are any, it builds and tests a new image, and only uploads it if it works. The versions are in [`versions`](versions).
 
-To build it on your computer, run `docker build -t fxsdk-cg50 .`
+GCC, Binutils and OpenLibm are only updated by hand, at the top of [`toolchain.sh`](toolchain.sh). To build an image after changing something, use **Run workflow** on the [Image workflow](../../actions/workflows/image.yml) and choose which one.
+
+To build an image on your computer, run `docker build -t fxsdk-cg50 --build-arg VERSIONS=dev .`
 
 ## Licences
 

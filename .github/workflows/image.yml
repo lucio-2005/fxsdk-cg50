@@ -1,51 +1,49 @@
-# Builds the image and uploads it to ghcr.io
+# Builds the image, tests it, and uploads it to ghcr.io.
 name: Image
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
+    # Only what changes the image, as building it takes about 15 minutes
     paths: [Dockerfile, toolchain.sh, SOURCES.md, .github/workflows/image.yml]
-
-concurrency:
-  group: image
 
 permissions:
   contents: read
-  packages: write
+  packages: write # to upload the image
+
+concurrency: image # one build at a time
+
+env:
+  IMAGE: ghcr.io/lucio-2005/fxsdk-cg50
 
 jobs:
-  build:
+  image:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
-    env:
-      IMAGE: ghcr.io/${{ github.repository }}
     steps:
       - uses: actions/checkout@v7
 
       - name: Build
+        # The labels link the image to this repository on GitHub
         run: |
-          docker build --progress plain -t image \
-            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+          docker build --tag "$IMAGE" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.description=fxSDK toolchain for CASIO fx-CG 50 add-ins" .
 
-      - name: Test by compiling an add-in
-        run: |
-          mkdir test
-          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD/test:/src" image \
-            sh -ec 'fxsdk new addin; cd addin; fxsdk build-cg; ls -l *.g3a'
-          # Check that JustUI and the Python packages are there
-          docker run --rm image sh -ec 'python3 -c "import ar, elftools, PIL"
-            find /opt/fxsdk -name libjustui-cg.a | grep .'
+      - name: Test
+        run: .github/test.sh "$IMAGE"
 
       - name: Upload
         env:
-          TAG: ${{ hashFiles('Dockerfile', 'toolchain.sh', 'SOURCES.md') }}
           GH_TOKEN: ${{ github.token }}
+          # The version is the start of this hash, so it only changes when these
+          # files do
+          HASH: ${{ hashFiles('Dockerfile', 'toolchain.sh', 'SOURCES.md') }}
         run: |
+          version="${HASH:0:16}"
+          docker tag "$IMAGE" "$IMAGE:$version"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          for tag in "${TAG:0:16}" latest; do
-            docker tag image "$IMAGE:$tag"
-            docker push --quiet "$IMAGE:$tag"
-          done
-          echo "Uploaded \`$IMAGE:${TAG:0:16}\`" >> "$GITHUB_STEP_SUMMARY"
+          docker push "$IMAGE:$version"
+          docker push "$IMAGE:latest"
+          echo "Uploaded \`$IMAGE:$version\`" >> "$GITHUB_STEP_SUMMARY"

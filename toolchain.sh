@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the fxSDK, its compiler and gint for the fx-CG 50 from source:
+# Builds the fxSDK, its compiler, gint and JustUI for the fx-CG 50 from source:
 #   toolchain.sh <install folder>
 #
 # This is used by the Dockerfile. All sources are pinned; to update one, change
@@ -15,6 +15,7 @@ SH_ELF_GCC=fdbc1be7a84e88f45f9b768b7428ff33b77eb9bb # only for its patch
 OPENLIBM=9828d2e3f265a882af6a5bba8ffe6a00c3eeb8d7
 FXLIBC=b96335c2292268997d127a84111ee7ec1e438476
 GINT=463f180ffb71ccdcef05c928ad19f2a480b14bc1
+JUSTUI=38b686d267e249eeba4f88806c4802090cbf3bb5
 GCC_VERSION=14.1.0
 GCC=cd0059a1976303638cea95f216de129334fc04d1
 BINUTILS=2.42
@@ -56,6 +57,7 @@ fetch patches  $CASIO/Lephenixnoir/sh-elf-gcc.git $SH_ELF_GCC & pids+=($!)
 fetch openlibm $CASIO/Lephenixnoir/OpenLibm.git   $OPENLIBM   & pids+=($!)
 fetch fxlibc   $CASIO/Vhex-Kernel-Core/fxlibc.git $FXLIBC     & pids+=($!)
 fetch gint     $CASIO/Lephenixnoir/gint.git       $GINT       & pids+=($!)
+fetch JustUI   $CASIO/Lephenixnoir/JustUI.git     $JUSTUI     & pids+=($!)
 fetch gcc https://github.com/gcc-mirror/gcc.git   $GCC        & pids+=($!)
 curl -fsSL --retry 4 -o binutils.tar.xz "$BINUTILS_URL"
 echo "$BINUTILS_SHA256  binutils.tar.xz" | sha256sum -c --quiet
@@ -94,8 +96,11 @@ cd ..
 
 quiet "OpenLibm" make -C openlibm -f giteapc.make configure build install
 quiet "fxlibc" make -C fxlibc -f giteapc.make configure build install
-cd gint
-quiet "gint: configure" fxsdk build-cg -c
-quiet "gint: build" fxsdk build-cg install
+for lib in gint JustUI; do
+    cd $lib
+    quiet "$lib: configure" fxsdk build-cg -c
+    quiet "$lib: build" fxsdk build-cg install
+    cd ..
+done
 cd /
 log "done"

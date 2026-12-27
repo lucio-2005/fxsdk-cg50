@@ -10,8 +10,10 @@ RUN /toolchain.sh /opt/fxsdk
 
 FROM ubuntu:24.04
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-        ca-certificates cmake git make python3 python3-pil \
-        libisl23 libmpc3 libpng16-16t64 && \
+        ca-certificates cmake git make python3 python3-pil python3-pip \
+        python3-pyelftools libisl23 libmpc3 libpng16-16t64 && \
+    pip install --break-system-packages --no-cache-dir ar==1.0.1 && \
+    apt-get purge -y --auto-remove python3-pip && \
     rm -rf /var/lib/apt/lists/* && \
     git config --system --add safe.directory '*'
 COPY --from=build /opt/fxsdk /opt/fxsdk

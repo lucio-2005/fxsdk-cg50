@@ -34,6 +34,9 @@ jobs:
           mkdir test
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD/test:/src" image \
             sh -ec 'fxsdk new addin; cd addin; fxsdk build-cg; ls -l *.g3a'
+          # Check that JustUI and the Python packages are there
+          docker run --rm image sh -ec 'python3 -c "import ar, elftools, PIL"
+            find /opt/fxsdk -name libjustui-cg.a | grep .'
 
       - name: Upload
         env:
